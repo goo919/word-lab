@@ -1,0 +1,47 @@
+name: 단어장 만들기
+
+on:
+  push:
+    paths:
+      - "requests/**"
+  workflow_dispatch:
+
+concurrency:
+  group: word-lab
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 필요한 프로그램 설치
+        run: pip install anthropic youtube-transcript-api
+
+      - name: 자막 가져오고 단어 정리
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+        run: python scripts/process.py
+
+      - name: 결과 저장
+        run: |
+          git config user.name "word-lab-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "바뀐 것 없음"
+            exit 0
+          fi
+          git commit -m "단어장 업데이트"
+          git pull --rebase
+          git push
