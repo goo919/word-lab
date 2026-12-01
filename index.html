@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f6f3ee">
+<title>Word Lab</title>
+<style>
+  :root {
+    --bg: #f6f3ee; --card: #fffdf9; --ink: #1d1b18; --muted: #77716a;
+    --line: #e4ded5; --accent: #c2410c; --accent-soft: #fbe9df; --ok: #3f6b3a;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171614; --card: #211f1c; --ink: #eeeae4; --muted: #9b948b;
+            --line: #34302b; --accent: #f08a4b; --accent-soft: #3a261a; --ok: #8fbf86; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+         padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  h1 a { color: inherit; text-decoration: none; }
+  h2 { font-size: 17px; margin: 28px 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+  input, textarea { width: 100%; font: inherit; color: inherit; background: var(--bg);
+                    border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; }
+  textarea { min-height: 120px; resize: vertical; font-size: 14px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+           background: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  button.chip { background: var(--accent-soft); color: var(--accent); padding: 4px 10px; font-size: 13px; border-radius: 999px; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .status { font-size: 14px; margin-top: 10px; white-space: pre-line; }
+  .status.err { color: var(--accent); }
+  .status.ok { color: var(--ok); }
+  .list a { display: block; color: inherit; text-decoration: none; }
+  .list .title { font-weight: 600; }
+  .player { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-bottom: 8px; }
+  .player .frame { position: relative; aspect-ratio: 16/9; border-radius: var(--radius); overflow: hidden; background: #000; }
+  .player .frame > div, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .term { font-size: 19px; font-weight: 700; }
+  .pron { color: var(--muted); font-size: 14px; }
+  .tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .quote { font-style: italic; margin-top: 6px; }
+  .meaning { margin-top: 4px; }
+  .ctx { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 14px 0 6px; }
+  .tabs button { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; white-space: nowrap; }
+  .tabs button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .hidden { display: none !important; }
+  .chunk { font-size: 16px; }
+  .chunk b { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><a href="#">Word Lab</a></h1>
+    <button class="ghost" id="btnSettings" aria-label="설정">설정</button>
+  </header>
+
+  <!-- 설정 -->
+  <section id="settings" class="card hidden">
+    <div class="muted">이 기기에만 저장돼요. 토큰은 다른 사람에게 보여 주지 마세요.</div>
+    <label for="cfgOwner">GitHub 아이디</label>
+    <input id="cfgOwner" autocomplete="off" autocapitalize="off" placeholder="예: jasungku">
+    <label for="cfgRepo">저장소 이름</label>
+    <input id="cfgRepo" autocomplete="off" autocapitalize="off" placeholder="예: word-lab">
+    <label for="cfgToken">토큰 (Fine-grained, Contents 읽기/쓰기)</label>
+    <input id="cfgToken" type="password" autocomplete="off" placeholder="github_pat_...">
+    <label for="cfgBranch">브랜치</label>
+    <input id="cfgBranch" autocomplete="off" autocapitalize="off" value="main">
+    <div class="row" style="margin-top:12px">
+      <button id="btnSave">저장</button>
+      <button class="ghost" id="btnTest">연결 확인</button>
+    </div>
+    <div class="status" id="settingsStatus"></div>
+  </section>
+
+  <!-- 홈 -->
+  <section id="home">
+    <div class="card">
+      <label for="url" style="margin-top:0">유튜브 링크</label>
+      <input id="url" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://www.youtube.com/watch?v=...">
+      <details id="pasteBox" style="margin-top:10px">
+        <summary>자막을 못 가져오면 여기에 스크립트 붙여 넣기</summary>
+        <div class="muted" style="margin:6px 0">유튜브 설명란 맨 아래 "스크립트 표시" → 전체 복사 → 붙여 넣기</div>
+        <textarea id="pasted" placeholder="0:25&#10;You know, a lot of people don't know..."></textarea>
+      </details>
+      <div class="row" style="margin-top:12px">
+        <button id="btnGo">단어장 만들기</button>
+        <span class="muted">1~3분 걸려요</span>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <h2>내 단어장</h2>
+    <div id="list" class="list"><div class="muted">불러오는 중…</div></div>
+  </section>
+
+  <!-- 영상 상세 -->
+  <section id="detail" class="hidden">
+    <div class="player">
+      <div class="frame"><div id="yt"></div></div>
+    </div>
+    <div id="detailBody"></div>
+  </section>
+</main>
+
+<script>
+/* ------------------------------------------------------------------ 설정 */
+const $ = (id) => document.getElementById(id);
+const CFG_KEY = "wordlab.cfg";
+
+function loadCfg() {
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem(CFG_KEY) || "{}"); } catch (_) {}
+  // github.io 주소에서 열면 아이디/저장소를 자동으로 채워요
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  if (m) {
+    c.owner = c.owner || m[1];
+    const repo = location.pathname.split("/").filter(Boolean)[0];
+    if (repo) c.repo = c.repo || repo;
+  }
+  c.branch = c.branch || "main";
+  return c;
+}
+let cfg = loadCfg();
+
+function saveCfg() {
+  cfg = {
+    owner: $("cfgOwner").value.trim(),
+    repo: $("cfgRepo").value.trim(),
+    token: $("cfgToken").value.trim(),
+    branch: $("cfgBranch").value.trim() || "main",
+  };
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
+}
+
+function fillCfgForm() {
+  $("cfgOwner").value = cfg.owner || "";
+  $("cfgRepo").value = cfg.repo || "";
+  $("cfgToken").value = cfg.token || "";
+  $("cfgBranch").value = cfg.branch || "main";
+}
+
+const ready = () => cfg.owner && cfg.repo && cfg.token;
+
+/* ------------------------------------------------------------------ GitHub API */
+function apiUrl(path) {
+  return `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/${path}`;
+}
+function headers(extra = {}) {
+  return {
+    Authorization: `Bearer ${cfg.token}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...extra,
+  };
+}
+
+// 저장소의 JSON 파일 읽기. 토큰이 있으면 API로 바로(반영이 빠름), 없으면 페이지 옆 파일로.
+async function readJSON(path) {
+  if (ready()) {
+    const r = await fetch(apiUrl(`contents/${path}?ref=${encodeURIComponent(cfg.branch)}`), {
+      headers: headers({ Accept: "application/vnd.github.raw+json" }),
+      cache: "no-store",
+    });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`GitHub 응답 ${r.status}`);
+    return r.json();
+  }
+  const r = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) return null;
+  return r.json();
+}
+
+function toBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function putFile(path, content, message) {
+  const r = await fetch(apiUrl(`contents/${path}`), {
+    method: "PUT",
+    headers: headers({ Accept: "application/vnd.github+json", "Content-Type": "application/json" }),
+    body: JSON.stringify({ message, content: toBase64(content), branch: cfg.branch }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`요청 파일을 올리지 못했어요 (${r.status}). ${t.slice(0, 200)}`);
+  }
+}
+
+/* ------------------------------------------------------------------ 유틸 */
+function videoId(url) {
+  url = (url || "").trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(url)) return url;
+  const pats = [/(?:v=|\/v\/)([A-Za-z0-9_-]{11})/, /youtu\.be\/([A-Za-z0-9_-]{11})/, /\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/];
+  for (const p of pats) { const m = url.match(p); if (m) return m[1]; }
+  return null;
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+function setStatus(el, text, kind = "") { el.textContent = text; el.className = "status " + kind; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ------------------------------------------------------------------ 발음 */
+let voices = [];
+function loadVoices() { voices = ("speechSynthesis" in window) ? speechSynthesis.getVoices() : []; }
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+function speak(text, rate = 0.9) {
+  if (!("speechSynthesis" in window)) { alert("이 브라우저는 소리 읽기를 지원하지 않아요."); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/\s*\/\s*/g, " "));
+  u.lang = "en-US";
+  u.rate = rate;
+  const v = voices.find((v) => v.lang === "en-US" && /Samantha|Alex|Google US|Ava|Allison/i.test(v.name))
+         || voices.find((v) => v.lang && v.lang.startsWith("en-US"))
+         || voices.find((v) => v.lang && v.lang.startsWith("en"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+/* ------------------------------------------------------------------ 유튜브 플레이어 */
+let player = null, playerReady = false, pendingSeek = null, ytLoaded = null;
+
+function loadYT() {
+  if (ytLoaded) return ytLoaded;
+  ytLoaded = new Promise((resolve) => {
+    window.onYouTubeIframeAPIReady = resolve;
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  });
+  return ytLoaded;
+}
+
+async function showPlayer(vid) {
+  await loadYT();
+  playerReady = false;
+  if (player && player.cueVideoById) { player.cueVideoById(vid); playerReady = true; return; }
+  player = new YT.Player("yt", {
+    videoId: vid,
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+    events: {
+      onReady: () => {
+        playerReady = true;
+        if (pendingSeek != null) { seek(pendingSeek); pendingSeek = null; }
+      },
+    },
+  });
+}
+
+function seek(sec) {
+  if (!player || !playerReady) { pendingSeek = sec; return; }
+  player.seekTo(Math.max(0, Number(sec) - 1), true);
+  player.playVideo();
+}
+
+/* ------------------------------------------------------------------ 목록 */
+async function renderList() {
+  const box = $("list");
+  try {
+    const index = await readJSON("data/index.json");
+    if (!index || !index.length) {
+      box.innerHTML = `<div class="muted">아직 단어장이 없어요. 위에 유튜브 링크를 넣어 보세요.</div>`;
+      return;
+    }
+    box.innerHTML = index.map((e) => `
+      <a class="card" href="#v=${esc(e.id)}">
+        <div class="title">${esc(e.title)}</div>
+        <div class="muted">${e.error ? "⚠︎ 실패 — 눌러서 이유 보기 · " : ""}${esc((e.created || "").slice(0, 10))}</div>
+      </a>`).join("");
+  } catch (err) {
+    box.innerHTML = `<div class="status err">${esc(err.message)}\n설정에서 아이디·저장소·토큰을 확인해 주세요.</div>`;
+  }
+}
+
+/* ------------------------------------------------------------------ 요청 보내기 */
+async function submit() {
+  const st = $("status");
+  if (!ready()) { setStatus(st, "먼저 설정에서 GitHub 아이디, 저장소, 토큰을 저장해 주세요.", "err"); openSettings(true); return; }
+  const url = $("url").value.trim();
+  const vid = videoId(url);
+  if (!vid) { setStatus(st, "유튜브 링크가 맞는지 확인해 주세요.", "err"); return; }
+
+  const transcript = $("pasted").value.trim();
+  const requestedAt = new Date();
+  const name = `${vid}-${requestedAt.getTime()}.json`;
+  $("btnGo").disabled = true;
+  try {
+    setStatus(st, "요청 보내는 중…");
+    await putFile(`requests/${name}`, JSON.stringify({ url, transcript, requested_at: requestedAt.toISOString() }, null, 2), `요청: ${vid}`);
+    setStatus(st, "자막 가져오고 단어 정리하는 중… (1~3분)");
+    const data = await waitFor(vid, name, requestedAt, st);
+    if (!data) {
+      setStatus(st, `아직 안 끝났어요. 조금 뒤에 목록을 새로고침해 보세요.\n진행 상황: github.com/${cfg.owner}/${cfg.repo}/actions`, "err");
+    } else if (data.error) {
+      setStatus(st, data.needs_paste
+        ? "유튜브에서 자막을 못 가져왔어요. 아래 '스크립트 붙여 넣기'를 열고 붙여 넣은 뒤 다시 눌러 주세요."
+        : `실패했어요: ${data.error}`, "err");
+      if (data.needs_paste) $("pasteBox").open = true;
+    } else {
+      setStatus(st, "완료!", "ok");
+      $("url").value = ""; $("pasted").value = "";
+      location.hash = `#v=${vid}`;
+    }
+  } catch (err) {
+    setStatus(st, err.message, "err");
+  } finally {
+    $("btnGo").disabled = false;
+    renderList();
+  }
+}
+
+async function waitFor(vid, reqName, requestedAt, st) {
+  const started = Date.now();
+  while (Date.now() - started < 6 * 60 * 1000) {
+    await sleep(8000);
+    try {
+      const d = await readJSON(`data/${vid}.json`);
+      if (d && (d.request === reqName || new Date(d.created) >= new Date(requestedAt.getTime() - 5000))) return d;
+    } catch (_) {}
+    const sec = Math.round((Date.now() - started) / 1000);
+    setStatus(st, `자막 가져오고 단어 정리하는 중… ${sec}초`);
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ 상세 */
+let currentData = null;
+
+function timeBtn(t) {
+  return `<button class="chip" data-seek="${Number(t) || 0}">▶ ${fmtTime(t)}</button>`;
+}
+function sayBtn(text, label = "🔊") {
+  return `<button class="chip" data-say="${esc(text)}" aria-label="발음 듣기">${label}</button>`;
+}
+
+function renderWords(words, cat) {
+  const list = cat === "전체" ? words : words.filter((w) => w.category === cat);
+  if (!list.length) return `<div class="muted">없어요.</div>`;
+  return list.map((w) => `
+    <div class="card">
+      <div class="row">
+        <span class="term">${esc(w.term)}</span>
+        ${w.pron ? `<span class="pron">${esc(w.pron)}</span>` : ""}
+        <span class="grow"></span>
+        ${sayBtn(w.term)}
+      </div>
+      <div class="meaning">${esc(w.meaning_ko)}</div>
+      <div class="ctx">${esc(w.in_context_ko)}</div>
+      <div class="quote">“${esc(w.quote)}”</div>
+      <div class="row" style="margin-top:8px">${timeBtn(w.time)} ${sayBtn(w.quote, "🔊 문장")} <span class="tag">${esc(w.category)}</span></div>
+    </div>`).join("");
+}
+
+function renderPhrases(ps) {
+  if (!ps || !ps.length) return `<div class="muted">없어요.</div>`;
+  return ps.map((p) => `
+    <div class="card">
+      <div class="row"><span class="term" style="font-size:17px">${esc(p.phrase)}</span><span class="grow"></span>${sayBtn(p.phrase)}</div>
+      <div class="meaning">${esc(p.meaning_ko)}</div>
+      <div class="quote">“${esc(p.quote)}”</div>
+      <div class="row" style="margin-top:8px">${timeBtn(p.time)} ${sayBtn(p.quote, "🔊 문장")}</div>
+    </div>`).join("");
+}
+
+function renderChunks(cs) {
+  if (!cs || !cs.length) return `<div class="muted">없어요.</div>`;
+  return cs.map((c) => `
+    <div class="card">
+      <div class="chunk">${esc(c.chunked).replace(/\s*\/\s*/g, " <b>/</b> ")}</div>
+      <div class="ctx" style="margin-top:6px">${esc(c.note_ko)}</div>
+      <div class="row" style="margin-top:8px">${timeBtn(c.time)} ${sayBtn(c.chunked, "🔊 천천히")}</div>
+    </div>`).join("");
+}
+
+async function renderDetail(vid) {
+  $("home").classList.add("hidden");
+  $("detail").classList.remove("hidden");
+  const body = $("detailBody");
+  body.innerHTML = `<div class="muted" style="margin-top:12px">불러오는 중…</div>`;
+  showPlayer(vid);
+  window.scrollTo(0, 0);
+  try {
+    const d = await readJSON(`data/${vid}.json`);
+    currentData = d;
+    if (!d) { body.innerHTML = `<div class="status err">단어장을 찾지 못했어요.</div>`; return; }
+    if (d.error) {
+      body.innerHTML = `
+        <h2>${esc(d.title)}</h2>
+        <div class="status err">${d.needs_paste ? "유튜브에서 자막을 못 가져왔어요. 처음 화면에서 스크립트를 붙여 넣고 다시 만들어 주세요." : "실패했어요."}\n${esc(d.error)}</div>
+        <div class="row" style="margin-top:12px"><button class="ghost" id="btnRetry">붙여 넣고 다시 만들기</button></div>`;
+      $("btnRetry").onclick = () => { location.hash = ""; $("url").value = d.url; $("pasteBox").open = true; };
+      return;
+    }
+    const words = d.words || [];
+    const cats = ["전체", ...["몸·감각", "작업·재료", "개념·이론", "기타"].filter((c) => words.some((w) => w.category === c))];
+    body.innerHTML = `
+      <h2 style="margin-top:12px">${esc(d.title)}</h2>
+      <div class="muted">${esc(d.summary_ko)}</div>
+      <div class="tabs" id="mainTabs">
+        <button class="on" data-tab="words">단어 ${words.length}</button>
+        <button data-tab="phrases">표현 ${(d.phrases || []).length}</button>
+        <button data-tab="chunks">끊어 읽기 ${(d.chunks || []).length}</button>
+      </div>
+      <div id="tab-words">
+        <div class="tabs" id="catTabs">${cats.map((c, i) => `<button class="${i ? "" : "on"}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+        <div id="wordList">${renderWords(words, "전체")}</div>
+      </div>
+      <div id="tab-phrases" class="hidden">${renderPhrases(d.phrases)}</div>
+      <div id="tab-chunks" class="hidden">${renderChunks(d.chunks)}</div>
+      <p class="muted" style="margin-top:24px">▶ 버튼은 영상의 그 장면으로, 🔊 버튼은 기계 음성으로 읽어 줘요. 진짜 발음은 ▶로 작가 목소리를 들어 보세요.</p>`;
+  } catch (err) {
+    body.innerHTML = `<div class="status err">${esc(err.message)}</div>`;
+  }
+}
+
+/* ------------------------------------------------------------------ 이벤트 */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.seek != null) { seek(b.dataset.seek); document.querySelector(".player").scrollIntoView({ behavior: "smooth" }); }
+  else if (b.dataset.say != null) speak(b.dataset.say, b.textContent.includes("천천히") ? 0.75 : 0.9);
+  else if (b.dataset.tab) {
+    document.querySelectorAll("#mainTabs button").forEach((x) => x.classList.toggle("on", x === b));
+    ["words", "phrases", "chunks"].forEach((t) => $(`tab-${t}`).classList.toggle("hidden", t !== b.dataset.tab));
+  } else if (b.dataset.cat) {
+    document.querySelectorAll("#catTabs button").forEach((x) => x.classList.toggle("on", x === b));
+    $("wordList").innerHTML = renderWords(currentData.words || [], b.dataset.cat);
+  }
+});
+
+function openSettings(force) {
+  const s = $("settings");
+  const show = force || s.classList.contains("hidden");
+  s.classList.toggle("hidden", !show);
+  if (show) fillCfgForm();
+}
+$("btnSettings").onclick = () => openSettings();
+$("btnSave").onclick = () => { saveCfg(); setStatus($("settingsStatus"), "저장했어요.", "ok"); renderList(); };
+$("btnTest").onclick = async () => {
+  saveCfg();
+  const st = $("settingsStatus");
+  setStatus(st, "확인 중…");
+  try {
+    const r = await fetch(apiUrl(""), { headers: headers({ Accept: "application/vnd.github+json" }) });
+    if (!r.ok) throw new Error(`연결 실패 (${r.status}). 아이디·저장소 이름·토큰 권한을 확인해 주세요.`);
+    const repo = await r.json();
+    const canPush = repo.permissions ? repo.permissions.push : true;
+    setStatus(st, canPush ? `연결됐어요: ${repo.full_name}` : "연결은 됐는데 쓰기 권한이 없어요. 토큰에 Contents 읽기/쓰기를 주세요.", canPush ? "ok" : "err");
+  } catch (err) { setStatus(st, err.message, "err"); }
+};
+$("btnGo").onclick = submit;
+$("url").addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+
+function route() {
+  const m = location.hash.match(/^#v=([A-Za-z0-9_-]{11})/);
+  if (m) renderDetail(m[1]);
+  else {
+    $("detail").classList.add("hidden");
+    $("home").classList.remove("hidden");
+    if (player && player.pauseVideo) player.pauseVideo();
+    renderList();
+  }
+}
+window.addEventListener("hashchange", route);
+if (!ready()) openSettings(true);
+route();
+</script>
+</body>
+</html>
